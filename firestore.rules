@@ -1,0 +1,443 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default-deny everything unless explicitly allowed below
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidProfileId(profileId) {
+      return profileId in ['shopkeeper', 'student', 'ecommerce', 'business', 'warehouse', 'solar', 'service', 'other'];
+    }
+
+    function isValidWorkspaceProfileId(profileId) {
+      return profileId in ['student', 'ecommerce', 'business', 'warehouse', 'solar', 'service', 'other'];
+    }
+
+    function userAccountExistsOrCreated(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId)) ||
+        existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function isValidVoiceReplyLanguage(lang) {
+      return lang in ['auto', 'hi', 'hinglish', 'en', 'gu', 'pa', 'mr', 'bn', 'ta', 'te', 'raj'];
+    }
+
+    function isValidVoiceReplyMode(mode) {
+      return mode in ['text_and_voice', 'text_only', 'voice_only'];
+    }
+
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'language', 'voiceOutputEnabled', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['uid', 'activeProfile', 'language', 'voiceOutputEnabled', 'voiceReplyLanguage', 'voiceReplyMode', 'createdAt', 'updatedAt']) &&
+        data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 && data.uid == userId &&
+        (!('activeProfile' in data) || data.activeProfile == null || (data.activeProfile is string && data.activeProfile.size() <= 32 && isValidProfileId(data.activeProfile))) &&
+        data.language is string && data.language.size() <= 8 && (data.language == 'en' || data.language == 'hi') &&
+        data.voiceOutputEnabled is bool &&
+        (!('voiceReplyLanguage' in data) || (data.voiceReplyLanguage is string && data.voiceReplyLanguage.size() <= 16 && isValidVoiceReplyLanguage(data.voiceReplyLanguage))) &&
+        (!('voiceReplyMode' in data) || (data.voiceReplyMode is string && data.voiceReplyMode.size() <= 24 && isValidVoiceReplyMode(data.voiceReplyMode))) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPrivateProfile(data, userId) {
+      return data.keys().hasAll(['userId', 'fullName', 'phone', 'email', 'authMethod', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'fullName', 'phone', 'email', 'authMethod', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.fullName is string && data.fullName.size() >= 2 && data.fullName.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 15 && data.phone.matches('^(|[6-9][0-9]{9})$') &&
+        data.email is string && data.email.size() <= 160 &&
+        data.authMethod is string && data.authMethod.size() <= 32 && data.authMethod in ['password', 'phone_password', 'google'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationPrefsMap(prefs) {
+      return prefs is map &&
+        prefs.keys().hasAll(['enabled', 'consentGiven', 'channel', 'language']) &&
+        prefs.keys().hasOnly(['enabled', 'consentGiven', 'consentUpdatedAt', 'channel', 'language']) &&
+        prefs.enabled is bool &&
+        prefs.consentGiven is bool &&
+        (!('consentUpdatedAt' in prefs) || (prefs.consentUpdatedAt is string && prefs.consentUpdatedAt.size() <= 64)) &&
+        prefs.channel is string && prefs.channel.size() <= 16 && prefs.channel in ['whatsapp', 'sms', 'both'] &&
+        prefs.language is string && prefs.language.size() <= 8 && prefs.language in ['hi', 'en', 'both'];
+    }
+
+    function isValidCustomer(data, userId, customerId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'phone', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'name', 'phone', 'address', 'lastRemindedAt', 'openingBalance', 'balanceAdjustment', 'notificationPrefs', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id == customerId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 120 &&
+        data.phone is string && data.phone.size() <= 15 && data.phone.matches('^(|[6-9][0-9]{9})$') &&
+        (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+        (!('lastRemindedAt' in data) || (data.lastRemindedAt is string && data.lastRemindedAt.size() <= 64)) &&
+        (!('openingBalance' in data) || (data.openingBalance is number && data.openingBalance >= 0 && data.openingBalance <= 100000000)) &&
+        (!('balanceAdjustment' in data) || (data.balanceAdjustment is number && data.balanceAdjustment >= -100000000 && data.balanceAdjustment <= 100000000)) &&
+        (!('notificationPrefs' in data) || isValidNotificationPrefsMap(data.notificationPrefs)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data, userId, transactionId) {
+      return data.keys().hasAll(['id', 'userId', 'customerName', 'type', 'amount', 'note', 'source', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'customerId', 'customerName', 'type', 'amount', 'note', 'items', 'lineItems', 'paymentScope', 'settledBillId', 'source', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id == transactionId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        (!('customerId' in data) || (data.customerId is string && data.customerId.size() <= 64)) &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.type is string && data.type.size() <= 16 && data.type in ['udhaar', 'payment', 'cash_sale'] &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.note is string && data.note.size() <= 500 &&
+        (!('items' in data) || (data.items is string && data.items.size() <= 500)) &&
+        (!('lineItems' in data) || (data.lineItems is list && data.lineItems.size() <= 25 && (data.lineItems.size() == 0 || (data.lineItems[0] is map && data.lineItems[0].productName is string)))) &&
+        (!('paymentScope' in data) || (data.paymentScope is string && data.paymentScope.size() <= 24 && data.paymentScope in ['general', 'specific_bill'])) &&
+        (!('settledBillId' in data) || (data.settledBillId is string && data.settledBillId.size() <= 64)) &&
+        data.source is string && data.source.size() <= 16 && data.source in ['manual', 'voice'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data, userId, productId) {
+      return data.keys().hasAll(['id', 'userId', 'name', 'category', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'name', 'category', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id == productId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 140 &&
+        data.category is string && data.category.size() >= 1 && data.category.size() <= 80 &&
+        data.unit is string && data.unit.size() >= 1 && data.unit.size() <= 30 &&
+        data.purchasePrice is number && data.purchasePrice >= 0 && data.purchasePrice <= 100000000 &&
+        data.sellingPrice is number && data.sellingPrice >= 0 && data.sellingPrice <= 100000000 &&
+        data.stock is number && data.stock >= 0 && data.stock <= 100000000 &&
+        data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, userId, expenseId) {
+      return data.keys().hasAll(['id', 'userId', 'title', 'category', 'amount', 'date', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'title', 'category', 'amount', 'date', 'note', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 64 && data.id == expenseId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 160 &&
+        data.category is string && data.category.size() <= 32 && data.category in ['Stock Purchase', 'Rent', 'Electricity', 'Staff', 'Transport', 'Other'] &&
+        data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+        data.date is string && data.date.size() >= 1 && data.date.size() <= 32 &&
+        (!('note' in data) || (data.note is string && data.note.size() <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationLog(data, userId, notificationId) {
+      return data.keys().hasAll(['id', 'userId', 'dedupKey', 'transactionId', 'transactionType', 'customerId', 'customerName', 'customerPhone', 'channel', 'language', 'message', 'status', 'statusDetail', 'previousBalance', 'updatedBalance', 'transactionTotal', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['id', 'userId', 'dedupKey', 'transactionId', 'transactionType', 'customerId', 'customerName', 'customerPhone', 'channel', 'language', 'message', 'status', 'statusDetail', 'provider', 'providerMessageId', 'previousBalance', 'updatedBalance', 'transactionTotal', 'createdAt', 'updatedAt']) &&
+        data.id is string && data.id.size() >= 1 && data.id.size() <= 80 && data.id == notificationId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.dedupKey is string && data.dedupKey.size() >= 1 && data.dedupKey.size() <= 120 &&
+        data.transactionId is string && data.transactionId.size() >= 1 && data.transactionId.size() <= 64 &&
+        data.transactionType is string && data.transactionType.size() <= 16 && data.transactionType in ['udhaar', 'payment', 'cash_sale'] &&
+        data.customerId is string && data.customerId.size() >= 1 && data.customerId.size() <= 64 &&
+        data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120 &&
+        data.customerPhone is string && data.customerPhone.size() <= 20 &&
+        data.channel is string && data.channel.size() <= 16 && data.channel in ['whatsapp', 'sms'] &&
+        data.language is string && data.language.size() <= 8 && data.language in ['hi', 'en', 'both'] &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 2500 &&
+        data.status is string && data.status.size() <= 32 && data.status in ['sent_via_api', 'ready_for_manual_share', 'shared_via_wa_link', 'shared_via_sms_link', 'copied', 'skipped_no_consent', 'skipped_disabled', 'skipped_no_phone', 'failed'] &&
+        data.statusDetail is string && data.statusDetail.size() <= 500 &&
+        (!('provider' in data) || (data.provider is string && data.provider.size() <= 120)) &&
+        (!('providerMessageId' in data) || (data.providerMessageId is string && data.providerMessageId.size() <= 160)) &&
+        data.previousBalance is number && data.previousBalance >= 0 && data.previousBalance <= 100000000 &&
+        data.updatedBalance is number && data.updatedBalance >= 0 && data.updatedBalance <= 100000000 &&
+        data.transactionTotal is number && data.transactionTotal >= 0 && data.transactionTotal <= 100000000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationSettings(data, userId) {
+      return data.keys().hasAll(['userId', 'shopName', 'autoSendEnabled', 'previewConfirmed', 'defaultChannel', 'defaultLanguage', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'shopName', 'autoSendEnabled', 'previewConfirmed', 'previewConfirmedAt', 'defaultChannel', 'defaultLanguage', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.shopName is string && data.shopName.size() >= 1 && data.shopName.size() <= 120 &&
+        data.autoSendEnabled is bool &&
+        data.previewConfirmed is bool &&
+        (!('previewConfirmedAt' in data) || (data.previewConfirmedAt is string && data.previewConfirmedAt.size() <= 64)) &&
+        data.defaultChannel is string && data.defaultChannel.size() <= 16 && data.defaultChannel in ['whatsapp', 'sms', 'both'] &&
+        data.defaultLanguage is string && data.defaultLanguage.size() <= 8 && data.defaultLanguage in ['hi', 'en', 'both'] &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidBoundedMapList(val) {
+      return val is list && val.size() <= 200 && (val.size() == 0 || val[0] is map);
+    }
+
+    function isValidRoleWorkspace(data, userId, profileId) {
+      return data.keys().hasAll(['userId', 'profileId', 'createdAt', 'updatedAt']) &&
+        data.keys().hasOnly(['userId', 'profileId', 'workspaceName', 'tasks', 'timetable', 'tests', 'subjects', 'products', 'orders', 'clients', 'employees', 'finances', 'items', 'movements', 'projects', 'technicians', 'jobs', 'ledger', 'notes', 'createdAt', 'updatedAt']) &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 && data.userId == userId &&
+        data.profileId is string && data.profileId.size() <= 32 && data.profileId == profileId && isValidWorkspaceProfileId(profileId) &&
+        (!('workspaceName' in data) || (data.workspaceName is string && data.workspaceName.size() <= 140)) &&
+        (!('tasks' in data) || isValidBoundedMapList(data.tasks)) &&
+        (!('timetable' in data) || isValidBoundedMapList(data.timetable)) &&
+        (!('tests' in data) || isValidBoundedMapList(data.tests)) &&
+        (!('subjects' in data) || isValidBoundedMapList(data.subjects)) &&
+        (!('products' in data) || isValidBoundedMapList(data.products)) &&
+        (!('orders' in data) || isValidBoundedMapList(data.orders)) &&
+        (!('clients' in data) || isValidBoundedMapList(data.clients)) &&
+        (!('employees' in data) || isValidBoundedMapList(data.employees)) &&
+        (!('finances' in data) || isValidBoundedMapList(data.finances)) &&
+        (!('items' in data) || isValidBoundedMapList(data.items)) &&
+        (!('movements' in data) || isValidBoundedMapList(data.movements)) &&
+        (!('projects' in data) || isValidBoundedMapList(data.projects)) &&
+        (!('technicians' in data) || isValidBoundedMapList(data.technicians)) &&
+        (!('jobs' in data) || isValidBoundedMapList(data.jobs)) &&
+        (!('ledger' in data) || isValidBoundedMapList(data.ledger)) &&
+        (!('notes' in data) || isValidBoundedMapList(data.notes)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isValidId(userId) &&
+        isOwner(userId) &&
+        isValidUserAccount(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeProfile', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['voiceOutputEnabled', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['voiceReplyLanguage', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['voiceReplyMode', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['voiceOutputEnabled', 'voiceReplyMode', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['language', 'voiceReplyLanguage', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['activeProfile', 'language', 'voiceOutputEnabled', 'voiceReplyLanguage', 'voiceReplyMode', 'updatedAt'])
+        );
+      allow delete: if isValidId(userId) && isOwner(userId);
+
+      match /private/{docId} {
+        allow get: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'profile' &&
+          isOwner(userId) &&
+          isValidPrivateProfile(incoming(), userId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(docId) &&
+          docId == 'profile' &&
+          isOwner(userId) &&
+          isValidPrivateProfile(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().authMethod == existing().authMethod &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'phone', 'email', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(docId) && docId == 'profile' && isOwner(userId);
+      }
+
+      match /customers/{customerId} {
+        allow get: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(customerId) &&
+          isOwner(userId) &&
+          isValidCustomer(incoming(), userId, customerId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(customerId) &&
+          isOwner(userId) &&
+          isValidCustomer(incoming(), userId, customerId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'phone', 'address', 'notificationPrefs', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['notificationPrefs', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['lastRemindedAt', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['openingBalance', 'balanceAdjustment', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(customerId) && isOwner(userId);
+      }
+
+      match /transactions/{transactionId} {
+        allow get: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(transactionId) &&
+          isOwner(userId) &&
+          isValidTransaction(incoming(), userId, transactionId) &&
+          userAccountExistsOrCreated(userId) &&
+          (!('customerId' in incoming()) || incoming().customerId == '' || exists(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId)) || existsAfter(/databases/$(database)/documents/users/$(userId)/customers/$(incoming().customerId))) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(transactionId) &&
+          isOwner(userId) &&
+          isValidTransaction(incoming(), userId, transactionId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['customerName', 'note', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(transactionId) && isOwner(userId);
+      }
+
+      match /products/{productId} {
+        allow get: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(productId) &&
+          isOwner(userId) &&
+          isValidProduct(incoming(), userId, productId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(productId) &&
+          isOwner(userId) &&
+          isValidProduct(incoming(), userId, productId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['stock', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'unit', 'purchasePrice', 'sellingPrice', 'stock', 'lowStockThreshold', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(productId) && isOwner(userId);
+      }
+
+      match /expenses/{expenseId} {
+        allow get: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          isOwner(userId) &&
+          isValidExpense(incoming(), userId, expenseId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(expenseId) &&
+          isOwner(userId) &&
+          isValidExpense(incoming(), userId, expenseId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'category', 'amount', 'date', 'note', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(expenseId) && isOwner(userId);
+      }
+
+      match /notifications/{notificationId} {
+        allow get: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(notificationId) &&
+          isOwner(userId) &&
+          isValidNotificationLog(incoming(), userId, notificationId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(notificationId) &&
+          isOwner(userId) &&
+          existing().status != 'sent_via_api' &&
+          isValidNotificationLog(incoming(), userId, notificationId) &&
+          incoming().id == existing().id &&
+          incoming().userId == existing().userId &&
+          incoming().dedupKey == existing().dedupKey &&
+          incoming().transactionId == existing().transactionId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusDetail', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'statusDetail', 'provider', 'providerMessageId', 'language', 'message', 'customerPhone', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(notificationId) && isOwner(userId);
+      }
+
+      match /settings/{settingId} {
+        allow get: if isValidId(userId) && isValidId(settingId) && settingId == 'shopNotifications' && isOwner(userId);
+        allow list: if false;
+        allow create: if isValidId(userId) &&
+          isValidId(settingId) &&
+          settingId == 'shopNotifications' &&
+          isOwner(userId) &&
+          isValidNotificationSettings(incoming(), userId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(settingId) &&
+          settingId == 'shopNotifications' &&
+          isOwner(userId) &&
+          isValidNotificationSettings(incoming(), userId) &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['shopName', 'autoSendEnabled', 'previewConfirmed', 'previewConfirmedAt', 'defaultChannel', 'defaultLanguage', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(settingId) && settingId == 'shopNotifications' && isOwner(userId);
+      }
+
+      match /workspaces/{profileId} {
+        allow get: if isValidId(userId) && isValidId(profileId) && isValidWorkspaceProfileId(profileId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) &&
+          isValidId(profileId) &&
+          isValidRoleWorkspace(incoming(), userId, profileId) &&
+          userAccountExistsOrCreated(userId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) &&
+          isValidId(profileId) &&
+          isValidRoleWorkspace(incoming(), userId, profileId) &&
+          incoming().userId == existing().userId &&
+          incoming().profileId == existing().profileId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['workspaceName', 'tasks', 'timetable', 'tests', 'subjects', 'products', 'orders', 'clients', 'employees', 'finances', 'items', 'movements', 'projects', 'technicians', 'jobs', 'ledger', 'notes', 'updatedAt']);
+        allow delete: if isValidId(userId) && isValidId(profileId) && isOwner(userId);
+      }
+    }
+  }
+}

@@ -1,0 +1,612 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Authenticated user's non-PII workspace preferences and active profile role.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Authentication user UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "activeProfile": {
+          "type": "string",
+          "description": "Selected personal dashboard profile or empty when unassigned.",
+          "enum": [
+            "shopkeeper",
+            "student",
+            "ecommerce",
+            "business",
+            "warehouse",
+            "solar",
+            "service",
+            "other"
+          ]
+        },
+        "language": {
+          "type": "string",
+          "description": "Persistent preferred UI, voice, and message language.",
+          "enum": ["en", "hi"]
+        },
+        "voiceOutputEnabled": {
+          "type": "boolean",
+          "description": "Whether spoken Text-to-Speech output is enabled."
+        },
+        "voiceReplyLanguage": {
+          "type": "string",
+          "description": "Persistent preferred Voice Assistant reply language or auto detection.",
+          "enum": ["auto", "hi", "hinglish", "en", "gu", "pa", "mr", "bn", "ta", "te", "raj"]
+        },
+        "voiceReplyMode": {
+          "type": "string",
+          "description": "Persistent Voice Assistant reply delivery mode.",
+          "enum": ["text_and_voice", "text_only", "voice_only"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["uid", "language", "voiceOutputEnabled", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Owner-only isolated PII document containing user's full name, mobile number, and optional email.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "User full name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "User 10-digit Indian mobile number or empty string.",
+          "maxLength": 15,
+          "pattern": "^(|[6-9][0-9]{9})$"
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address if provided, otherwise empty string.",
+          "maxLength": 160
+        },
+        "authMethod": {
+          "type": "string",
+          "description": "Authentication method used to create the account.",
+          "enum": ["password", "phone_password", "google"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["userId", "fullName", "phone", "email", "authMethod", "createdAt", "updatedAt"]
+    },
+    "Customer": {
+      "title": "Customer",
+      "description": "Shopkeeper customer record isolated to the owning user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique customer identifier such as BS-CUST-001.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Customer display name.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "phone": {
+          "type": "string",
+          "description": "Customer 10-digit phone or empty string.",
+          "maxLength": 15,
+          "pattern": "^(|[6-9][0-9]{9})$"
+        },
+        "address": {
+          "type": "string",
+          "description": "Optional customer address.",
+          "maxLength": 300
+        },
+        "lastRemindedAt": {
+          "type": "string",
+          "description": "Optional ISO timestamp of last payment reminder.",
+          "maxLength": 64
+        },
+        "openingBalance": {
+          "type": "number",
+          "description": "Optional customer opening balance due."
+        },
+        "balanceAdjustment": {
+          "type": "number",
+          "description": "Optional customer manual balance adjustment."
+        },
+        "notificationPrefs": {
+          "type": "object",
+          "description": "Customer consent and channel preferences for WhatsApp/SMS notifications."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "userId", "name", "phone", "createdAt", "updatedAt"]
+    },
+    "ShopTransaction": {
+      "title": "ShopTransaction",
+      "description": "Udhaar, payment receipt, or cash sale transaction belonging exclusively to the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique transaction ID.",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "customerId": {
+          "type": "string",
+          "description": "Optional linked Customer document ID.",
+          "maxLength": 64
+        },
+        "customerName": {
+          "type": "string",
+          "description": "Customer name at time of entry.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "type": {
+          "type": "string",
+          "description": "Transaction category.",
+          "enum": ["udhaar", "payment", "cash_sale"]
+        },
+        "amount": {
+          "type": "number",
+          "description": "Positive INR transaction amount."
+        },
+        "note": {
+          "type": "string",
+          "description": "Transaction note or item summary.",
+          "maxLength": 500
+        },
+        "items": {
+          "type": "string",
+          "description": "Optional textual items summary.",
+          "maxLength": 500
+        },
+        "lineItems": {
+          "type": "array",
+          "description": "Bounded array of up to 25 structured product line items."
+        },
+        "paymentScope": {
+          "type": "string",
+          "description": "Whether payment applies to general balance or a specific bill.",
+          "enum": ["general", "specific_bill"]
+        },
+        "settledBillId": {
+          "type": "string",
+          "description": "Optional settled bill transaction ID.",
+          "maxLength": 64
+        },
+        "source": {
+          "type": "string",
+          "description": "Input source.",
+          "enum": ["manual", "voice"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last-updated timestamp."
+        }
+      },
+      "required": ["id", "userId", "customerName", "type", "amount", "note", "source", "createdAt", "updatedAt"]
+    },
+    "ShopProduct": {
+      "title": "ShopProduct",
+      "description": "Shopkeeper inventory product belonging exclusively to the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 140
+        },
+        "category": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 30
+        },
+        "purchasePrice": {
+          "type": "number"
+        },
+        "sellingPrice": {
+          "type": "number"
+        },
+        "stock": {
+          "type": "number"
+        },
+        "lowStockThreshold": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "name", "category", "unit", "purchasePrice", "sellingPrice", "stock", "lowStockThreshold", "createdAt", "updatedAt"]
+    },
+    "ShopExpense": {
+      "title": "ShopExpense",
+      "description": "Shopkeeper business expense record belonging exclusively to the user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "category": {
+          "type": "string",
+          "enum": ["Stock Purchase", "Rent", "Electricity", "Staff", "Transport", "Other"]
+        },
+        "amount": {
+          "type": "number"
+        },
+        "date": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["id", "userId", "title", "category", "amount", "date", "createdAt", "updatedAt"]
+    },
+    "NotificationLogEntry": {
+      "title": "NotificationLogEntry",
+      "description": "Customer transaction notification history and delivery tracking log.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "dedupKey": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "transactionId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "transactionType": {
+          "type": "string",
+          "enum": ["udhaar", "payment", "cash_sale"]
+        },
+        "customerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "customerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "customerPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
+        "channel": {
+          "type": "string",
+          "enum": ["whatsapp", "sms"]
+        },
+        "language": {
+          "type": "string",
+          "enum": ["hi", "en", "both"]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2500
+        },
+        "status": {
+          "type": "string",
+          "enum": [
+            "sent_via_api",
+            "ready_for_manual_share",
+            "shared_via_wa_link",
+            "shared_via_sms_link",
+            "copied",
+            "skipped_no_consent",
+            "skipped_disabled",
+            "skipped_no_phone",
+            "failed"
+          ]
+        },
+        "statusDetail": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "provider": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "providerMessageId": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "previousBalance": {
+          "type": "number"
+        },
+        "updatedBalance": {
+          "type": "number"
+        },
+        "transactionTotal": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "dedupKey",
+        "transactionId",
+        "transactionType",
+        "customerId",
+        "customerName",
+        "customerPhone",
+        "channel",
+        "language",
+        "message",
+        "status",
+        "statusDetail",
+        "previousBalance",
+        "updatedBalance",
+        "transactionTotal",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ShopNotificationSettings": {
+      "title": "ShopNotificationSettings",
+      "description": "Shopkeeper notification preferences including shop name and auto-send toggle.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "shopName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "autoSendEnabled": {
+          "type": "boolean"
+        },
+        "previewConfirmed": {
+          "type": "boolean"
+        },
+        "previewConfirmedAt": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "defaultChannel": {
+          "type": "string",
+          "enum": ["whatsapp", "sms", "both"]
+        },
+        "defaultLanguage": {
+          "type": "string",
+          "enum": ["hi", "en", "both"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "shopName", "autoSendEnabled", "previewConfirmed", "defaultChannel", "defaultLanguage", "createdAt", "updatedAt"]
+    },
+    "RoleWorkspace": {
+      "title": "RoleWorkspace",
+      "description": "Bounded structured workspace data for non-shopkeeper user roles (student, ecommerce, business, warehouse, solar, service, other).",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "profileId": {
+          "type": "string",
+          "enum": ["student", "ecommerce", "business", "warehouse", "solar", "service", "other"]
+        },
+        "workspaceName": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "tasks": { "type": "array" },
+        "timetable": { "type": "array" },
+        "tests": { "type": "array" },
+        "subjects": { "type": "array" },
+        "products": { "type": "array" },
+        "orders": { "type": "array" },
+        "clients": { "type": "array" },
+        "employees": { "type": "array" },
+        "finances": { "type": "array" },
+        "items": { "type": "array" },
+        "movements": { "type": "array" },
+        "projects": { "type": "array" },
+        "technicians": { "type": "array" },
+        "jobs": { "type": "array" },
+        "ledger": { "type": "array" },
+        "notes": { "type": "array" },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["userId", "profileId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Authenticated user's root workspace preferences and selected profile role."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Strictly owner-only private PII document (docId='profile')."
+    },
+    "/users/{userId}/customers/{customerId}": {
+      "schema": { "$ref": "#/entities/Customer" },
+      "description": "Shopkeeper customer records isolated per user UID."
+    },
+    "/users/{userId}/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/ShopTransaction" },
+      "description": "Shopkeeper transactions (udhaar, payment, cash_sale) isolated per user UID."
+    },
+    "/users/{userId}/products/{productId}": {
+      "schema": { "$ref": "#/entities/ShopProduct" },
+      "description": "Shopkeeper inventory products isolated per user UID."
+    },
+    "/users/{userId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/ShopExpense" },
+      "description": "Shopkeeper business expenses isolated per user UID."
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationLogEntry" },
+      "description": "Shopkeeper customer notification delivery logs isolated per user UID."
+    },
+    "/users/{userId}/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/ShopNotificationSettings" },
+      "description": "Shopkeeper notification settings isolated per user UID (settingId='shopNotifications')."
+    },
+    "/users/{userId}/workspaces/{profileId}": {
+      "schema": { "$ref": "#/entities/RoleWorkspace" },
+      "description": "Personal dashboard state for student, ecommerce, business, warehouse, solar, service, and other profiles isolated per user UID."
+    }
+  }
+}

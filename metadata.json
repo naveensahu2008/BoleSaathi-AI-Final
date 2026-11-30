@@ -1,0 +1,6 @@
+{
+  "name": "BoleSaathi AI",
+  "description": "Your Language. Your Work. Your AI Saathi. Voice-first Indian business, shopkeeper Udhaar, and work management platform.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
