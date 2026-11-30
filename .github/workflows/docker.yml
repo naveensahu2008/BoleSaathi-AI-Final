@@ -18,3 +18,12 @@ jobs:
 
       - name: Build Docker image
         run: docker build -t bolesaathi-ai .
+
+      - name: Test container starts
+        run: |
+          docker run -d --name bolesaathi-test -p 3000:3000 bolesaathi-ai
+          sleep 10
+          docker ps
+          docker logs bolesaathi-test
+          docker stop bolesaathi-test
+          
